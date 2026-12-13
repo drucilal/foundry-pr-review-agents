@@ -1,0 +1,122 @@
+[
+  {
+    "config": "static-only",
+    "cases": 20,
+    "tp": 8,
+    "fp": 0,
+    "fn": 12,
+    "recall": 0.4,
+    "recall_ci": [
+      0.2,
+      0.619
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+      1.0,
+      1.0
+    ],
+    "f1": 0.571,
+    "f1_ci": [
+      0.333,
+      0.765
+    ],
+    "clean_fpr": 0.0,
+    "clean_fp_count": 0,
+    "clean_total": 4,
+    "rejected_ungrounded": 0,
+    "rejected_bad_policy": 0,
+    "avg_input_tokens": 0,
+    "p50_ms": 0,
+    "total_cost_usd": 0.0
+  },
+  {
+    "config": "single-agent",
+    "cases": 20,
+    "tp": 19,
+    "fp": 10,
+    "fn": 1,
+    "recall": 0.95,
+    "recall_ci": [
+      0.85,
+      1.0
+    ],
+    "precision": 0.655,
+    "precision_ci": [
+      0.538,
+      0.8
+    ],
+    "f1": 0.776,
+    "f1_ci": [
+      0.667,
+      0.889
+    ],
+    "clean_fpr": 0.25,
+    "clean_fp_count": 1,
+    "clean_total": 4,
+    "rejected_ungrounded": 0,
+    "rejected_bad_policy": 1,
+    "avg_input_tokens": 269,
+    "p50_ms": 3502,
+    "total_cost_usd": 0.00772
+  },
+  {
+    "config": "multi-agent-no-rag",
+    "cases": 20,
+    "tp": 20,
+    "fp": 22,
+    "fn": 0,
+    "recall": 1.0,
+    "recall_ci": [
+      1.0,
+      1.0
+    ],
+    "precision": 0.476,
+    "precision_ci": [
+      0.385,
+      0.581
+    ],
+    "f1": 0.645,
+    "f1_ci": [
+      0.556,
+      0.735
+    ],
+    "clean_fpr": 1.0,
+    "clean_fp_count": 4,
+    "clean_total": 4,
+    "rejected_ungrounded": 0,
+    "rejected_bad_policy": 0,
+    "avg_input_tokens": 807,
+    "p50_ms": 4530,
+    "total_cost_usd": 0.02071
+  },
+  {
+    "config": "multi-agent-rag",
+    "cases": 20,
+    "tp": 20,
+    "fp": 15,
+    "fn": 0,
+    "recall": 1.0,
+    "recall_ci": [
+      1.0,
+      1.0
+    ],
+    "precision": 0.571,
+    "precision_ci": [
+      0.475,
+      0.724
+    ],
+    "f1": 0.727,
+    "f1_ci": [
+      0.644,
+      0.84
+    ],
+    "clean_fpr": 0.25,
+    "clean_fp_count": 1,
+    "clean_total": 4,
+    "rejected_ungrounded": 0,
+    "rejected_bad_policy": 0,
+    "avg_input_tokens": 807,
+    "p50_ms": 3380,
+    "total_cost_usd": 0.01713
+  }
+]

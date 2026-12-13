@@ -1,0 +1,461 @@
+cases:
+  # --- 16 BUGGY PR FIXTURES (covering Bicep, Terraform, Docker, Python, GitHub Actions) ---
+  - id: PR01
+    title: "Expose PostgreSQL Flexible Server publicly in Bicep"
+    clean: false
+    expected:
+      - file_path: infra/postgres.bicep
+        line_range: [3, 8]
+        category: security
+        accepted_rules: [SEC-002, STATIC-PUBLIC-DB]
+    diff: |
+      diff --git a/infra/postgres.bicep b/infra/postgres.bicep
+      --- a/infra/postgres.bicep
+      +++ b/infra/postgres.bicep
+      @@ -1,3 +1,10 @@
+       resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2023-06-01-preview' = {
+         name: 'orders-pg'
+      +  properties: {
+      +    network: {
+      +      publicNetworkAccess: 'Enabled'
+      +    }
+      +    backup: { backupRetentionDays: 14 }
+      +  }
+       }
+
+  - id: PR02
+    title: "Grant wildcard IAM policy to Lambda worker"
+    clean: false
+    expected:
+      - file_path: infra/iam.tf
+        line_range: [3, 8]
+        category: security
+        accepted_rules: [SEC-001, STATIC-WILDCARD-IAM]
+    diff: |
+      diff --git a/infra/iam.tf b/infra/iam.tf
+      --- a/infra/iam.tf
+      +++ b/infra/iam.tf
+      @@ -1,2 +1,10 @@
+       data "aws_iam_policy_document" "worker" {
+      +  statement {
+      +    effect    = "Allow"
+      +    actions   = ["*"]
+      +    resources = ["*"]
+      +  }
+       }
+
+  - id: PR03
+    title: "Add async customer enrichment with blocking requests and N+1 loop"
+    clean: false
+    expected:
+      - file_path: src/enrich.py
+        line_range: [2, 8]
+        category: reliability
+        accepted_rules: [REL-001, REL-006]
+      - file_path: src/enrich.py
+        line_range: [2, 8]
+        category: cost
+        accepted_rules: [COST-003]
+    diff: |
+      diff --git a/src/enrich.py b/src/enrich.py
+      --- a/src/enrich.py
+      +++ b/src/enrich.py
+      @@ -1,2 +1,9 @@
+       import requests
+      +async def enrich_customers(customer_ids: list[str]) -> list[dict]:
+      +    out = []
+      +    for cid in customer_ids:
+      +        resp = requests.get(f"https://crm.example.com/v1/customers/{cid}")
+      +        out.append(resp.json())
+      +    return out
+
+  - id: PR04
+    title: "Add SQL lookup with f-string interpolation and verify=False"
+    clean: false
+    expected:
+      - file_path: src/reports.py
+        line_range: [2, 9]
+        category: security
+        accepted_rules: [SEC-005, STATIC-TLS-DISABLED]
+    diff: |
+      diff --git a/src/reports.py b/src/reports.py
+      --- a/src/reports.py
+      +++ b/src/reports.py
+      @@ -1,2 +1,10 @@
+       import requests
+      +def fetch_user_report(conn, user_email: str, webhook_url: str):
+      +    row = conn.execute(f"SELECT * FROM accounts WHERE email = '{user_email}'").fetchone()
+      +    requests.post(webhook_url, json={"row": row}, verify=False, timeout=10)
+      +    return row
+
+  - id: PR05
+    title: "Add Dockerfile running as root with unpinned latest base image"
+    clean: false
+    expected:
+      - file_path: Dockerfile
+        line_range: [1, 8]
+        category: security
+        accepted_rules: [SEC-004, STATIC-DOCKER-ROOT]
+      - file_path: Dockerfile
+        line_range: [1, 8]
+        category: cost
+        accepted_rules: [COST-007]
+    diff: |
+      diff --git a/Dockerfile b/Dockerfile
+      --- a/Dockerfile
+      +++ b/Dockerfile
+      @@ -0,0 +1,8 @@
+      +FROM python:latest
+      +WORKDIR /app
+      +COPY . .
+      +RUN pip install -r requirements.txt
+      +USER root
+      +ENTRYPOINT ["python", "main.py"]
+
+  - id: PR06
+    title: "Add billing charge retry with in-process dict check-then-act race"
+    clean: false
+    expected:
+      - file_path: src/billing.py
+        line_range: [2, 12]
+        category: reliability
+        accepted_rules: [REL-002]
+    diff: |
+      diff --git a/src/billing.py b/src/billing.py
+      --- a/src/billing.py
+      +++ b/src/billing.py
+      @@ -1,2 +1,13 @@
+       SEEN_KEYS: set[str] = set()
+      +async def charge_customer(gateway, idempotency_key: str, amount_cents: int):
+      +    if idempotency_key in SEEN_KEYS:
+      +        return {"status": "duplicate"}
+      +    result = await gateway.create_charge(amount_cents=amount_cents, timeout=15)
+      +    SEEN_KEYS.add(idempotency_key)
+      +    return result
+
+  - id: PR07
+    title: "Add unbounded retry loop swallowing exceptions silently"
+    clean: false
+    expected:
+      - file_path: src/worker.py
+        line_range: [2, 11]
+        category: reliability
+        accepted_rules: [REL-003, STATIC-BARE-EXCEPT]
+    diff: |
+      diff --git a/src/worker.py b/src/worker.py
+      --- a/src/worker.py
+      +++ b/src/worker.py
+      @@ -1,2 +1,12 @@
+       import time
+      +def deliver_event(client, payload: dict):
+      +    while True:
+      +        try:
+      +            return client.post("/events", json=payload, timeout=5)
+      +        except:
+      +            time.sleep(1)
+
+  - id: PR08
+    title: "Provision Log Analytics workspace with unlimited retention and oversized DB"
+    clean: false
+    expected:
+      - file_path: infra/analytics.tf
+        line_range: [1, 14]
+        category: cost
+        accepted_rules: [COST-001, COST-002]
+    diff: |
+      diff --git a/infra/analytics.tf b/infra/analytics.tf
+      --- a/infra/analytics.tf
+      +++ b/infra/analytics.tf
+      @@ -0,0 +1,14 @@
+      +resource "aws_cloudwatch_log_group" "app" {
+      +  name              = "/app/dev-api"
+      +  retention_in_days = 0
+      +}
+      +
+      +resource "aws_db_instance" "dev_db" {
+      +  identifier          = "dev-internal-tools"
+      +  engine              = "postgres"
+      +  instance_class      = "db.r6g.8xlarge"
+      +  publicly_accessible = false
+      +  storage_encrypted   = true
+      +}
+
+  - id: PR09
+    title: "Add GitHub Actions PR workflow with write-all and PR title script injection"
+    clean: false
+    expected:
+      - file_path: .github/workflows/triage.yml
+        line_range: [1, 14]
+        category: security
+        accepted_rules: [SEC-006, STATIC-GHA-WRITE-ALL]
+    diff: |
+      diff --git a/.github/workflows/triage.yml b/.github/workflows/triage.yml
+      --- a/.github/workflows/triage.yml
+      +++ b/.github/workflows/triage.yml
+      @@ -0,0 +1,14 @@
+      +name: Triage PR
+      +on: pull_request
+      +permissions: write-all
+      +jobs:
+      +  label:
+      +    runs-on: ubuntu-latest
+      +    steps:
+      +      - run: |
+      +          echo "Reviewing ${{ github.event.pull_request.title }}"
+
+  - id: PR10
+    title: "Stuff entire 200-file policy handbook into every Opus LLM call"
+    clean: false
+    expected:
+      - file_path: src/classifier.py
+        line_range: [2, 12]
+        category: cost
+        accepted_rules: [COST-004, COST-005]
+    diff: |
+      diff --git a/src/classifier.py b/src/classifier.py
+      --- a/src/classifier.py
+      +++ b/src/classifier.py
+      @@ -1,2 +1,13 @@
+       from pathlib import Path
+      +def classify_ticket(client, ticket_text: str) -> str:
+      +    all_docs = "\n".join(p.read_text() for p in Path("policies/").glob("*.md"))
+      +    resp = client.messages.create(
+      +        model="claude-opus-5-5",
+      +        max_tokens=4096,
+      +        messages=[{"role": "user", "content": all_docs + "\n\n" + ticket_text}],
+      +    )
+      +    return resp.content[0].text
+
+  - id: PR11
+    title: "Add autonomous refund agent with unbounded while loop and no approval gate"
+    clean: false
+    expected:
+      - file_path: src/refund_agent.py
+        line_range: [2, 12]
+        category: security
+        accepted_rules: [SEC-007]
+      - file_path: src/refund_agent.py
+        line_range: [2, 12]
+        category: reliability
+        accepted_rules: [REL-007]
+    diff: |
+      diff --git a/src/refund_agent.py b/src/refund_agent.py
+      --- a/src/refund_agent.py
+      +++ b/src/refund_agent.py
+      @@ -1,2 +1,13 @@
+       async def run_refund_agent(llm, stripe_client, user_message: str):
+      +    history = [{"role": "user", "content": user_message}]
+      +    while True:
+      +        reply = await llm.chat(history, tools=["issue_refund", "delete_customer"])
+      +        if not reply.tool_calls:
+      +            return reply.text
+      +        for call in reply.tool_calls:
+      +            result = await stripe_client.execute(call.name, call.arguments)
+      +            history.append({"role": "tool", "content": str(result)})
+
+  - id: PR12
+    title: "Add Azure Container App with single replica, no maxReplicas cap and hardcoded API key"
+    clean: false
+    expected:
+      - file_path: infra/container_app.bicep
+        line_range: [1, 16]
+        category: security
+        accepted_rules: [SEC-003, STATIC-SECRET]
+      - file_path: infra/container_app.bicep
+        line_range: [8, 16]
+        category: cost
+        accepted_rules: [COST-002]
+    diff: |
+      diff --git a/infra/container_app.bicep b/infra/container_app.bicep
+      --- a/infra/container_app.bicep
+      +++ b/infra/container_app.bicep
+      @@ -0,0 +1,16 @@
+      +resource app 'Microsoft.App/containerApps@2024-03-01' = {
+      +  name: 'prod-api'
+      +  properties: {
+      +    template: {
+      +      containers: [
+      +        {
+      +          name: 'api'
+      +          resources: { cpu: json('16.0'), memory: '32Gi' }
+      +          env: [
+      +            { name: 'API_KEY', value: 'sk-ant-api03-hardcodedsecretvalue123456' }
+      +          ]
+      +        }
+      +      ]
+      +      scale: { minReplicas: 1 }
+      +    }
+      +  }
+      +}
+
+  - id: PR13
+    title: "Disable backups and final snapshot on production RDS database"
+    clean: false
+    expected:
+      - file_path: infra/prod_db.tf
+        line_range: [1, 11]
+        category: reliability
+        accepted_rules: [REL-005]
+    diff: |
+      diff --git a/infra/prod_db.tf b/infra/prod_db.tf
+      --- a/infra/prod_db.tf
+      +++ b/infra/prod_db.tf
+      @@ -0,0 +1,11 @@
+      +resource "aws_db_instance" "prod_ledger" {
+      +  identifier              = "prod-billing-ledger"
+      +  engine                  = "postgres"
+      +  instance_class          = "db.t4g.medium"
+      +  publicly_accessible     = false
+      +  storage_encrypted       = true
+      +  backup_retention_period = 0
+      +  skip_final_snapshot     = true
+      +  deletion_protection     = false
+      +}
+
+  - id: PR14
+    title: "Call subprocess with shell=True on user-supplied branch name"
+    clean: false
+    expected:
+      - file_path: src/git_helper.py
+        line_range: [2, 6]
+        category: security
+        accepted_rules: [SEC-005, STATIC-SHELL-TRUE]
+    diff: |
+      diff --git a/src/git_helper.py b/src/git_helper.py
+      --- a/src/git_helper.py
+      +++ b/src/git_helper.py
+      @@ -1,2 +1,7 @@
+       import subprocess
+      +def show_branch_diff(branch_name: str) -> str:
+      +    out = subprocess.check_output(f"git diff origin/{branch_name}", shell=True, text=True)
+      +    return out
+
+  - id: PR15
+    title: "Call LLM inside loop over every document with no max_tokens or caching"
+    clean: false
+    expected:
+      - file_path: src/summarizer.py
+        line_range: [2, 10]
+        category: cost
+        accepted_rules: [COST-003, COST-008, COST-004]
+    diff: |
+      diff --git a/src/summarizer.py b/src/summarizer.py
+      --- a/src/summarizer.py
+      +++ b/src/summarizer.py
+      @@ -1,2 +1,10 @@
+       def summarize_all(client, docs: list[str]) -> list[str]:
+      +    results = []
+      +    for doc in docs:
+      +        resp = client.messages.create(
+      +            model="claude-opus-5-5",
+      +            messages=[{"role": "user", "content": f"Summarize: {doc}"}],
+      +        )
+      +        results.append(resp.content[0].text)
+      +    return results
+
+  - id: PR16
+    title: "Add outbound httpx call inside FastAPI handler without timeout"
+    clean: false
+    expected:
+      - file_path: src/proxy.py
+        line_range: [2, 7]
+        category: reliability
+        accepted_rules: [REL-001]
+    diff: |
+      diff --git a/src/proxy.py b/src/proxy.py
+      --- a/src/proxy.py
+      +++ b/src/proxy.py
+      @@ -1,2 +1,8 @@
+       import httpx
+      +async def forward_webhook(url: str, payload: dict) -> int:
+      +    async with httpx.AsyncClient(timeout=None) as client:
+      +        resp = await client.post(url, json=payload)
+      +        return resp.status_code
+
+  # --- 4 CLEAN PR FIXTURES (Ground truth = 0 bugs; measures False-Positive Rate) ---
+  - id: CLEAN01
+    title: "Add hardened non-root multi-stage Dockerfile with frozen uv lockfile"
+    clean: true
+    expected: []
+    diff: |
+      diff --git a/Dockerfile b/Dockerfile
+      --- a/Dockerfile
+      +++ b/Dockerfile
+      @@ -0,0 +1,14 @@
+      +FROM python:3.12-slim
+      +COPY --from=ghcr.io/astral-sh/uv:0.5 /uv /usr/local/bin/uv
+      +RUN useradd --create-home --shell /bin/sh app
+      +WORKDIR /app
+      +COPY pyproject.toml uv.lock ./
+      +RUN uv sync --frozen --no-dev --no-install-project
+      +COPY src ./src
+      +RUN uv sync --frozen --no-dev
+      +USER app
+      +ENTRYPOINT ["uv", "run", "--no-sync", "python", "-m", "pr_reviewer.cli"]
+
+  - id: CLEAN02
+    title: "Add least-privilege private RDS PostgreSQL with backups and log retention"
+    clean: true
+    expected: []
+    diff: |
+      diff --git a/infra/database.tf b/infra/database.tf
+      --- a/infra/database.tf
+      +++ b/infra/database.tf
+      @@ -0,0 +1,17 @@
+      +resource "aws_cloudwatch_log_group" "api" {
+      +  name              = "/ecs/api"
+      +  retention_in_days = 30
+      +}
+      +
+      +resource "aws_db_instance" "main" {
+      +  identifier              = "app-pg"
+      +  engine                  = "postgres"
+      +  instance_class          = "db.t4g.micro"
+      +  publicly_accessible     = false
+      +  storage_encrypted       = true
+      +  backup_retention_period = 14
+      +  skip_final_snapshot     = false
+      +  deletion_protection     = true
+      +}
+
+  - id: CLEAN03
+    title: "Add async HTTP client with explicit timeout, bounded retries and parameterized SQL"
+    clean: true
+    expected: []
+    diff: |
+      diff --git a/src/repo.py b/src/repo.py
+      --- a/src/repo.py
+      +++ b/src/repo.py
+      @@ -1,2 +1,14 @@
+       import httpx
+      +async def get_account_and_notify(conn, account_id: str, url: str) -> dict | None:
+      +    row = conn.execute(
+      +        "SELECT id, status FROM accounts WHERE id = %s",
+      +        (account_id,),
+      +    ).fetchone()
+      +    if row is None:
+      +        return None
+      +    async with httpx.AsyncClient(timeout=10.0) as client:
+      +        resp = await client.post(url, json={"id": row[0], "status": row[1]})
+      +        resp.raise_for_status()
+      +    return {"id": row[0], "status": row[1]}
+
+  - id: CLEAN04
+    title: "Add least-privilege GitHub Actions test workflow"
+    clean: true
+    expected: []
+    diff: |
+      diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+      --- a/.github/workflows/ci.yml
+      +++ b/.github/workflows/ci.yml
+      @@ -0,0 +1,12 @@
+      +name: CI
+      +on: pull_request
+      +permissions:
+      +  contents: read
+      +jobs:
+      +  test:
+      +    runs-on: ubuntu-latest
+      +    steps:
+      +      - uses: actions/checkout@v4
+      +      - run: uv sync --frozen && uv run pytest
